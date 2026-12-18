@@ -1,0 +1,85 @@
+services:
+  mysql_principal:
+    image: mysql:8.0
+    container_name: mysql_principal
+    restart: unless-stopped
+    command:
+      - --server-id=1
+      - --log-bin=mysql-bin
+      - --binlog-format=ROW
+      - --binlog-do-db=informacion
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: informacion
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql_principal_data:/var/lib/mysql
+      - ./informacion.sql:/docker-entrypoint-initdb.d/informacion.sql:ro
+      - ./db/primary-init.sql:/docker-entrypoint-initdb.d/01-primary-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  mysql_secundario:
+    image: mysql:8.0
+    container_name: mysql_secundario
+    restart: unless-stopped
+    command:
+      - --server-id=2
+      - --relay-log=mysql-relay-bin
+      - --read-only=ON
+      - --super-read-only=ON
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: informacion
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql_secundario_data:/var/lib/mysql
+      - ./informacion.sql:/docker-entrypoint-initdb.d/informacion.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -proot"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web_1:
+    build:
+      context: ./formulario
+    container_name: web_1
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql_principal
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: informacion
+    ports:
+      - "5001:5000"
+    depends_on:
+      mysql_principal:
+        condition: service_healthy
+
+  web_2:
+    build:
+      context: ./formulario
+    container_name: web_2
+    restart: unless-stopped
+    environment:
+      DB_HOST: mysql_principal
+      DB_PORT: 3306
+      DB_USER: root
+      DB_PASSWORD: root
+      DB_NAME: informacion
+    ports:
+      - "5002:5000"
+    depends_on:
+      mysql_principal:
+        condition: service_healthy
+
+volumes:
+  mysql_principal_data:
+  mysql_secundario_data:
